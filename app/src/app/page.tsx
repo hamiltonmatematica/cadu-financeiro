@@ -1,16 +1,57 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Header from '@/components/layout/Header';
 import KPICards from '@/components/dashboard/KPICards';
 import PieChartCategoria from '@/components/dashboard/PieChartCategoria';
 import BarChartMensal from '@/components/dashboard/BarChartMensal';
 import LineChartSaldo from '@/components/dashboard/LineChartSaldo';
-import { contasPagarMock, contasReceberMock, calcularDashboard } from '@/lib/mockData';
-import { ArrowDownCircle, ArrowUpCircle, Calendar } from 'lucide-react';
+import { getDashboardData } from '@/lib/database';
+import { ArrowDownCircle, ArrowUpCircle, Calendar, Loader2 } from 'lucide-react';
 import Link from 'next/link';
+import { formatCurrency, formatDate } from '@/lib/utils';
+import { DashboardData, ContaPagar, ContaReceber } from '@/types';
+
+interface ExtendedDashboardData extends DashboardData {
+  contasPagar: ContaPagar[];
+  contasReceber: ContaReceber[];
+}
 
 export default function Dashboard() {
-  const dashboardData = calcularDashboard(contasPagarMock, contasReceberMock);
+  const [loading, setLoading] = useState(true);
+  const [dashboardData, setDashboardData] = useState<ExtendedDashboardData | null>(null);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const data = await getDashboardData();
+      setDashboardData(data);
+    } catch (error) {
+      console.error('Erro ao carregar dashboard:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+      </div>
+    );
+  }
+
+  if (!dashboardData) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <p className="text-slate-500">Erro ao carregar dados</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen">
@@ -52,7 +93,13 @@ export default function Dashboard() {
           <div className="rounded-2xl bg-white p-6 shadow-lg shadow-slate-200/50">
             <h3 className="mb-4 text-lg font-semibold text-slate-800">Gastos por Categoria</h3>
             <div className="h-72">
-              <PieChartCategoria data={dashboardData.gastosPorCategoria} />
+              {dashboardData.gastosPorCategoria.length > 0 ? (
+                <PieChartCategoria data={dashboardData.gastosPorCategoria} />
+              ) : (
+                <div className="flex h-full items-center justify-center text-slate-400">
+                  Nenhum gasto registrado
+                </div>
+              )}
             </div>
           </div>
 
@@ -90,27 +137,31 @@ export default function Dashboard() {
               </Link>
             </div>
             <div className="space-y-3">
-              {contasPagarMock.slice(0, 4).map((conta) => (
-                <div key={conta.id} className="flex items-center justify-between rounded-lg bg-slate-50 px-4 py-3">
-                  <div>
-                    <p className="font-medium text-slate-700">{conta.descricao}</p>
-                    <p className="text-sm text-slate-500">
-                      Vence: {new Date(conta.vencimento).toLocaleDateString('pt-BR')}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-semibold text-rose-600">
-                      {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(conta.valor)}
-                    </p>
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${conta.pago
+              {dashboardData.contasPagar.length === 0 ? (
+                <p className="text-center text-slate-400 py-4">Nenhuma conta cadastrada</p>
+              ) : (
+                dashboardData.contasPagar.slice(0, 4).map((conta) => (
+                  <div key={conta.id} className="flex items-center justify-between rounded-lg bg-slate-50 px-4 py-3">
+                    <div>
+                      <p className="font-medium text-slate-700">{conta.descricao}</p>
+                      <p className="text-sm text-slate-500">
+                        Vence: {formatDate(conta.vencimento)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-semibold text-rose-600">
+                        {formatCurrency(Number(conta.valor))}
+                      </p>
+                      <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${conta.pago
                         ? 'bg-emerald-100 text-emerald-700'
                         : 'bg-amber-100 text-amber-700'
-                      }`}>
-                      {conta.pago ? 'Pago' : 'Pendente'}
-                    </span>
+                        }`}>
+                        {conta.pago ? 'Pago' : 'Pendente'}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 
@@ -123,27 +174,31 @@ export default function Dashboard() {
               </Link>
             </div>
             <div className="space-y-3">
-              {contasReceberMock.slice(0, 4).map((conta) => (
-                <div key={conta.id} className="flex items-center justify-between rounded-lg bg-slate-50 px-4 py-3">
-                  <div>
-                    <p className="font-medium text-slate-700">{conta.descricao}</p>
-                    <p className="text-sm text-slate-500">
-                      Vence: {new Date(conta.vencimento).toLocaleDateString('pt-BR')}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-semibold text-emerald-600">
-                      {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(conta.valor)}
-                    </p>
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${conta.recebido
+              {dashboardData.contasReceber.length === 0 ? (
+                <p className="text-center text-slate-400 py-4">Nenhuma conta cadastrada</p>
+              ) : (
+                dashboardData.contasReceber.slice(0, 4).map((conta) => (
+                  <div key={conta.id} className="flex items-center justify-between rounded-lg bg-slate-50 px-4 py-3">
+                    <div>
+                      <p className="font-medium text-slate-700">{conta.descricao}</p>
+                      <p className="text-sm text-slate-500">
+                        Vence: {formatDate(conta.vencimento)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-semibold text-emerald-600">
+                        {formatCurrency(Number(conta.valor))}
+                      </p>
+                      <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${conta.recebido
                         ? 'bg-emerald-100 text-emerald-700'
                         : 'bg-amber-100 text-amber-700'
-                      }`}>
-                      {conta.recebido ? 'Recebido' : 'Pendente'}
-                    </span>
+                        }`}>
+                        {conta.recebido ? 'Recebido' : 'Pendente'}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>

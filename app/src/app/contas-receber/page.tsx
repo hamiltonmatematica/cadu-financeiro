@@ -3,13 +3,15 @@
 import { useState, useEffect } from 'react';
 import Header from '@/components/layout/Header';
 import Link from 'next/link';
-import { Plus, Search, Check, Trash2, Edit, AlertTriangle, X, Calendar } from 'lucide-react';
-import { contasReceberMock, categoriasReceber } from '@/lib/mockData';
+import { Plus, Search, Check, Trash2, Edit, AlertTriangle, X, Calendar, Loader2, RotateCcw } from 'lucide-react';
+import { getContasReceber, getCategorias, marcarComoRecebido, deleteContaReceber, updateContaReceber } from '@/lib/database';
 import { formatCurrency, formatDate, isVencida, MESES } from '@/lib/utils';
-import { ContaReceber } from '@/types';
+import { ContaReceber, Categoria } from '@/types';
 
 export default function ContasReceberPage() {
-    const [contas, setContas] = useState<ContaReceber[]>(contasReceberMock);
+    const [contas, setContas] = useState<ContaReceber[]>([]);
+    const [categorias, setCategorias] = useState<Categoria[]>([]);
+    const [loading, setLoading] = useState(true);
     const [filtroStatus, setFiltroStatus] = useState<'todos' | 'pendente' | 'recebido' | 'vencido'>('todos');
     const [busca, setBusca] = useState('');
     const [mesSelecionado, setMesSelecionado] = useState<number>(new Date().getMonth() + 1);
@@ -24,12 +26,33 @@ export default function ContasReceberPage() {
         vencimento: '',
         valor: '',
     });
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        loadData();
+    }, []);
+
+    const loadData = async () => {
+        try {
+            setLoading(true);
+            const [contasData, categoriasData] = await Promise.all([
+                getContasReceber(),
+                getCategorias('receber'),
+            ]);
+            setContas(contasData);
+            setCategorias(categoriasData);
+        } catch (error) {
+            console.error('Erro ao carregar dados:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
         if (modalEditar) {
             setEditForm({
                 descricao: modalEditar.descricao,
-                categoria_id: modalEditar.categoria_id,
+                categoria_id: modalEditar.categoria_id || '',
                 vencimento: modalEditar.vencimento,
                 valor: String(modalEditar.valor),
             });
@@ -56,48 +79,103 @@ export default function ContasReceberPage() {
         return true;
     });
 
-    const marcarComoRecebido = (id: string) => {
-        setContas(contas.map(c =>
-            c.id === id
-                ? { ...c, recebido: true, data_recebimento: new Date().toISOString().split('T')[0] }
-                : c
-        ));
-    };
-
-    const confirmarExclusao = () => {
-        if (modalExcluir) {
-            setContas(contas.filter(c => c.id !== modalExcluir));
-            setModalExcluir(null);
-        }
-    };
-
-    const salvarEdicao = () => {
-        if (modalEditar) {
+    const handleMarcarComoRecebido = async (id: string) => {
+        try {
+            setSaving(true);
+            await marcarComoRecebido(id, true);
             setContas(contas.map(c =>
-                c.id === modalEditar.id
-                    ? {
-                        ...c,
-                        descricao: editForm.descricao,
-                        categoria_id: editForm.categoria_id,
-                        vencimento: editForm.vencimento,
-                        valor: Number(editForm.valor),
-                    }
+                c.id === id
+                    ? { ...c, recebido: true, data_recebimento: new Date().toISOString().split('T')[0] }
                     : c
             ));
-            setModalEditar(null);
+        } catch (error) {
+            console.error('Erro ao marcar como recebido:', error);
+        } finally {
+            setSaving(false);
         }
     };
 
-    const getCategoriaNome = (categoriaId: string) => {
-        return categoriasReceber.find(c => c.id === categoriaId)?.nome || 'Outros';
+    const handleDesmarcarRecebido = async (id: string) => {
+        try {
+            setSaving(true);
+            await marcarComoRecebido(id, false);
+            setContas(contas.map(c =>
+                c.id === id
+                    ? { ...c, recebido: false, data_recebimento: null }
+                    : c
+            ));
+        } catch (error) {
+            console.error('Erro ao desmarcar:', error);
+        } finally {
+            setSaving(false);
+        }
     };
 
-    const getCategoriaCor = (categoriaId: string) => {
-        return categoriasReceber.find(c => c.id === categoriaId)?.cor || '#888';
+    const confirmarExclusao = async () => {
+        if (modalExcluir) {
+            try {
+                setSaving(true);
+                await deleteContaReceber(modalExcluir);
+                setContas(contas.filter(c => c.id !== modalExcluir));
+                setModalExcluir(null);
+            } catch (error) {
+                console.error('Erro ao excluir:', error);
+            } finally {
+                setSaving(false);
+            }
+        }
     };
 
-    const totalPendente = contasFiltradas.filter(c => !c.recebido).reduce((acc, c) => acc + c.valor, 0);
-    const totalRecebido = contasFiltradas.filter(c => c.recebido).reduce((acc, c) => acc + c.valor, 0);
+    const salvarEdicao = async () => {
+        if (modalEditar) {
+            try {
+                setSaving(true);
+                await updateContaReceber(modalEditar.id, {
+                    descricao: editForm.descricao,
+                    categoria_id: editForm.categoria_id || null,
+                    vencimento: editForm.vencimento,
+                    valor: Number(editForm.valor),
+                });
+                setContas(contas.map(c =>
+                    c.id === modalEditar.id
+                        ? {
+                            ...c,
+                            descricao: editForm.descricao,
+                            categoria_id: editForm.categoria_id || null,
+                            vencimento: editForm.vencimento,
+                            valor: Number(editForm.valor),
+                        }
+                        : c
+                ));
+                setModalEditar(null);
+            } catch (error) {
+                console.error('Erro ao salvar:', error);
+            } finally {
+                setSaving(false);
+            }
+        }
+    };
+
+    const getCategoriaNome = (categoriaId: string | null) => {
+        if (!categoriaId) return 'Sem categoria';
+        return categorias.find(c => c.id === categoriaId)?.nome || 'Outros';
+    };
+
+    const getCategoriaCor = (categoriaId: string | null) => {
+        if (!categoriaId) return '#888';
+        return categorias.find(c => c.id === categoriaId)?.cor || '#888';
+    };
+
+    const totalPendente = contasFiltradas.filter(c => !c.recebido).reduce((acc, c) => acc + Number(c.valor), 0);
+    const totalRecebido = contasFiltradas.filter(c => c.recebido).reduce((acc, c) => acc + Number(c.valor), 0);
+
+    if (loading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen">
@@ -153,8 +231,8 @@ export default function ContasReceberPage() {
                                     key={status}
                                     onClick={() => setFiltroStatus(status)}
                                     className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${filtroStatus === status
-                                            ? 'bg-emerald-500 text-white'
-                                            : 'text-slate-600 hover:bg-slate-100'
+                                        ? 'bg-emerald-500 text-white'
+                                        : 'text-slate-600 hover:bg-slate-100'
                                         }`}
                                 >
                                     {status.charAt(0).toUpperCase() + status.slice(1)}
@@ -225,27 +303,37 @@ export default function ContasReceberPage() {
                                             {formatDate(conta.vencimento)}
                                         </td>
                                         <td className="px-6 py-4 text-right font-semibold text-emerald-600">
-                                            {formatCurrency(conta.valor)}
+                                            {formatCurrency(Number(conta.valor))}
                                         </td>
                                         <td className="px-6 py-4 text-center">
                                             <span className={`inline-block rounded-full px-3 py-1 text-xs font-medium ${conta.recebido
-                                                    ? 'bg-emerald-100 text-emerald-700'
-                                                    : vencida
-                                                        ? 'bg-red-100 text-red-700'
-                                                        : 'bg-amber-100 text-amber-700'
+                                                ? 'bg-emerald-100 text-emerald-700'
+                                                : vencida
+                                                    ? 'bg-red-100 text-red-700'
+                                                    : 'bg-amber-100 text-amber-700'
                                                 }`}>
                                                 {conta.recebido ? 'Recebido' : vencida ? 'Vencida' : 'Pendente'}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4">
                                             <div className="flex items-center justify-center gap-2">
-                                                {!conta.recebido && (
+                                                {!conta.recebido ? (
                                                     <button
-                                                        onClick={() => marcarComoRecebido(conta.id)}
-                                                        className="rounded-lg bg-emerald-100 p-2 text-emerald-600 transition-colors hover:bg-emerald-200"
+                                                        onClick={() => handleMarcarComoRecebido(conta.id)}
+                                                        disabled={saving}
+                                                        className="rounded-lg bg-emerald-100 p-2 text-emerald-600 transition-colors hover:bg-emerald-200 disabled:opacity-50"
                                                         title="Marcar como recebido"
                                                     >
                                                         <Check className="h-4 w-4" />
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        onClick={() => handleDesmarcarRecebido(conta.id)}
+                                                        disabled={saving}
+                                                        className="rounded-lg bg-amber-100 p-2 text-amber-600 transition-colors hover:bg-amber-200 disabled:opacity-50"
+                                                        title="Desmarcar recebimento"
+                                                    >
+                                                        <RotateCcw className="h-4 w-4" />
                                                     </button>
                                                 )}
                                                 <button
@@ -298,15 +386,17 @@ export default function ContasReceberPage() {
                         <div className="flex justify-end gap-3">
                             <button
                                 onClick={() => setModalExcluir(null)}
+                                disabled={saving}
                                 className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
                             >
                                 Cancelar
                             </button>
                             <button
                                 onClick={confirmarExclusao}
-                                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700"
+                                disabled={saving}
+                                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
                             >
-                                Excluir
+                                {saving ? 'Excluindo...' : 'Excluir'}
                             </button>
                         </div>
                     </div>
@@ -345,7 +435,8 @@ export default function ContasReceberPage() {
                                     onChange={(e) => setEditForm({ ...editForm, categoria_id: e.target.value })}
                                     className="w-full rounded-lg border border-slate-200 px-4 py-3 text-slate-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                                 >
-                                    {categoriasReceber.map((cat) => (
+                                    <option value="">Sem categoria</option>
+                                    {categorias.map((cat) => (
                                         <option key={cat.id} value={cat.id}>{cat.nome}</option>
                                     ))}
                                 </select>
@@ -377,15 +468,17 @@ export default function ContasReceberPage() {
                         <div className="mt-6 flex justify-end gap-3">
                             <button
                                 onClick={() => setModalEditar(null)}
+                                disabled={saving}
                                 className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
                             >
                                 Cancelar
                             </button>
                             <button
                                 onClick={salvarEdicao}
-                                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
+                                disabled={saving}
+                                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
                             >
-                                Salvar Alterações
+                                {saving ? 'Salvando...' : 'Salvar Alterações'}
                             </button>
                         </div>
                     </div>

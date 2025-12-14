@@ -1,39 +1,97 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Header from '@/components/layout/Header';
-import { Calendar, Download, FileSpreadsheet, FileText, Printer } from 'lucide-react';
-import { contasPagarMock, contasReceberMock, calcularDashboard, categoriasPagar, categoriasReceber } from '@/lib/mockData';
+import { Calendar, Download, FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
+import { getContasPagar, getContasReceber, getCategorias, getDashboardData } from '@/lib/database';
 import { formatCurrency, MESES } from '@/lib/utils';
+import { ContaPagar, ContaReceber, Categoria } from '@/types';
 
 export default function RelatoriosPage() {
+    const [loading, setLoading] = useState(true);
     const [anoSelecionado, setAnoSelecionado] = useState(2025);
-    const [mesSelecionado, setMesSelecionado] = useState(12);
+    const [mesSelecionado, setMesSelecionado] = useState(new Date().getMonth() + 1);
 
-    const dashboardData = calcularDashboard(contasPagarMock, contasReceberMock);
+    const [contasPagar, setContasPagar] = useState<ContaPagar[]>([]);
+    const [contasReceber, setContasReceber] = useState<ContaReceber[]>([]);
+    const [categoriasPagar, setCategoriasPagar] = useState<Categoria[]>([]);
+    const [categoriasReceber, setCategoriasReceber] = useState<Categoria[]>([]);
+    const [saldoAtual, setSaldoAtual] = useState(0);
+
+    useEffect(() => {
+        loadData();
+    }, []);
+
+    const loadData = async () => {
+        try {
+            setLoading(true);
+            const [pagar, receber, catPagar, catReceber, dashboard] = await Promise.all([
+                getContasPagar(),
+                getContasReceber(),
+                getCategorias('pagar'),
+                getCategorias('receber'),
+                getDashboardData(),
+            ]);
+            setContasPagar(pagar);
+            setContasReceber(receber);
+            setCategoriasPagar(catPagar);
+            setCategoriasReceber(catReceber);
+            setSaldoAtual(dashboard.saldoAtual);
+        } catch (error) {
+            console.error('Erro ao carregar dados:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     // Calcular posição mensal
-    const contasPagarMes = contasPagarMock.filter(c => {
+    const contasPagarMes = contasPagar.filter(c => {
         const data = new Date(c.vencimento);
         return data.getFullYear() === anoSelecionado && data.getMonth() + 1 === mesSelecionado;
     });
 
-    const contasReceberMes = contasReceberMock.filter(c => {
+    const contasReceberMes = contasReceber.filter(c => {
         const data = new Date(c.vencimento);
         return data.getFullYear() === anoSelecionado && data.getMonth() + 1 === mesSelecionado;
     });
 
-    const totalPagarMes = contasPagarMes.reduce((acc, c) => acc + c.valor, 0);
-    const totalReceberMes = contasReceberMes.reduce((acc, c) => acc + c.valor, 0);
+    const totalPagarMes = contasPagarMes.reduce((acc, c) => acc + Number(c.valor), 0);
+    const totalReceberMes = contasReceberMes.reduce((acc, c) => acc + Number(c.valor), 0);
     const saldoMes = totalReceberMes - totalPagarMes;
 
+    // Calcular evolução saldo
+    const evolucaoSaldo = MESES.map((_, idx) => {
+        const mesNum = idx + 1;
+        const pagar = contasPagar
+            .filter(c => new Date(c.vencimento).getMonth() + 1 === mesNum)
+            .reduce((acc, c) => acc + Number(c.valor), 0);
+        const receber = contasReceber
+            .filter(c => new Date(c.vencimento).getMonth() + 1 === mesNum)
+            .reduce((acc, c) => acc + Number(c.valor), 0);
+        return receber - pagar;
+    });
+
+    let acumulado = 0;
+    const saldoAcumulado = evolucaoSaldo.map(saldo => {
+        acumulado += saldo;
+        return acumulado;
+    });
+
     const exportarExcel = () => {
-        alert('Funcionalidade de exportação para Excel será implementada com a integração Supabase');
+        alert('Funcionalidade de exportação para Excel em desenvolvimento');
     };
 
     const exportarPDF = () => {
-        alert('Funcionalidade de exportação para PDF será implementada com a integração Supabase');
+        alert('Funcionalidade de exportação para PDF em desenvolvimento');
     };
+
+    if (loading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen">
@@ -115,7 +173,7 @@ export default function RelatoriosPage() {
 
                         <div className="rounded-xl bg-gradient-to-br from-slate-600 to-slate-700 p-6 text-white">
                             <p className="text-sm opacity-80">Saldo Acumulado</p>
-                            <p className="mt-2 text-3xl font-bold">{formatCurrency(dashboardData.saldoAtual)}</p>
+                            <p className="mt-2 text-3xl font-bold">{formatCurrency(saldoAtual)}</p>
                             <p className="mt-1 text-sm opacity-70">Até {MESES[mesSelecionado - 1]}</p>
                         </div>
                     </div>
@@ -127,30 +185,34 @@ export default function RelatoriosPage() {
                     <div className="rounded-2xl bg-white p-6 shadow-lg">
                         <h3 className="mb-4 text-lg font-semibold text-slate-800">Despesas por Categoria</h3>
                         <div className="space-y-3">
-                            {categoriasPagar.map((cat) => {
-                                const total = contasPagarMock
-                                    .filter(c => c.categoria_id === cat.id)
-                                    .reduce((acc, c) => acc + c.valor, 0);
-                                const percentual = dashboardData.totalPagar > 0
-                                    ? (total / (totalPagarMes || 1)) * 100
-                                    : 0;
+                            {categoriasPagar.length === 0 ? (
+                                <p className="text-slate-400 text-center py-4">Nenhuma categoria cadastrada</p>
+                            ) : (
+                                categoriasPagar.map((cat) => {
+                                    const total = contasPagar
+                                        .filter(c => c.categoria_id === cat.id)
+                                        .reduce((acc, c) => acc + Number(c.valor), 0);
+                                    const percentual = totalPagarMes > 0
+                                        ? (total / totalPagarMes) * 100
+                                        : 0;
 
-                                return (
-                                    <div key={cat.id} className="flex items-center gap-4">
-                                        <div className="h-3 w-3 rounded-full" style={{ backgroundColor: cat.cor }} />
-                                        <span className="flex-1 text-sm text-slate-600">{cat.nome}</span>
-                                        <div className="w-32 rounded-full bg-slate-100">
-                                            <div
-                                                className="h-2 rounded-full transition-all"
-                                                style={{ width: `${Math.min(percentual, 100)}%`, backgroundColor: cat.cor }}
-                                            />
+                                    return (
+                                        <div key={cat.id} className="flex items-center gap-4">
+                                            <div className="h-3 w-3 rounded-full" style={{ backgroundColor: cat.cor }} />
+                                            <span className="flex-1 text-sm text-slate-600">{cat.nome}</span>
+                                            <div className="w-32 rounded-full bg-slate-100">
+                                                <div
+                                                    className="h-2 rounded-full transition-all"
+                                                    style={{ width: `${Math.min(percentual, 100)}%`, backgroundColor: cat.cor }}
+                                                />
+                                            </div>
+                                            <span className="w-24 text-right text-sm font-medium text-slate-700">
+                                                {formatCurrency(total)}
+                                            </span>
                                         </div>
-                                        <span className="w-24 text-right text-sm font-medium text-slate-700">
-                                            {formatCurrency(total)}
-                                        </span>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })
+                            )}
                         </div>
                     </div>
 
@@ -158,30 +220,34 @@ export default function RelatoriosPage() {
                     <div className="rounded-2xl bg-white p-6 shadow-lg">
                         <h3 className="mb-4 text-lg font-semibold text-slate-800">Receitas por Categoria</h3>
                         <div className="space-y-3">
-                            {categoriasReceber.map((cat) => {
-                                const total = contasReceberMock
-                                    .filter(c => c.categoria_id === cat.id)
-                                    .reduce((acc, c) => acc + c.valor, 0);
-                                const percentual = totalReceberMes > 0
-                                    ? (total / totalReceberMes) * 100
-                                    : 0;
+                            {categoriasReceber.length === 0 ? (
+                                <p className="text-slate-400 text-center py-4">Nenhuma categoria cadastrada</p>
+                            ) : (
+                                categoriasReceber.map((cat) => {
+                                    const total = contasReceber
+                                        .filter(c => c.categoria_id === cat.id)
+                                        .reduce((acc, c) => acc + Number(c.valor), 0);
+                                    const percentual = totalReceberMes > 0
+                                        ? (total / totalReceberMes) * 100
+                                        : 0;
 
-                                return (
-                                    <div key={cat.id} className="flex items-center gap-4">
-                                        <div className="h-3 w-3 rounded-full" style={{ backgroundColor: cat.cor }} />
-                                        <span className="flex-1 text-sm text-slate-600">{cat.nome}</span>
-                                        <div className="w-32 rounded-full bg-slate-100">
-                                            <div
-                                                className="h-2 rounded-full transition-all"
-                                                style={{ width: `${Math.min(percentual, 100)}%`, backgroundColor: cat.cor }}
-                                            />
+                                    return (
+                                        <div key={cat.id} className="flex items-center gap-4">
+                                            <div className="h-3 w-3 rounded-full" style={{ backgroundColor: cat.cor }} />
+                                            <span className="flex-1 text-sm text-slate-600">{cat.nome}</span>
+                                            <div className="w-32 rounded-full bg-slate-100">
+                                                <div
+                                                    className="h-2 rounded-full transition-all"
+                                                    style={{ width: `${Math.min(percentual, 100)}%`, backgroundColor: cat.cor }}
+                                                />
+                                            </div>
+                                            <span className="w-24 text-right text-sm font-medium text-slate-700">
+                                                {formatCurrency(total)}
+                                            </span>
                                         </div>
-                                        <span className="w-24 text-right text-sm font-medium text-slate-700">
-                                            {formatCurrency(total)}
-                                        </span>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })
+                            )}
                         </div>
                     </div>
                 </div>
@@ -204,12 +270,18 @@ export default function RelatoriosPage() {
                             <tbody className="divide-y divide-slate-100">
                                 {MESES.map((mes, idx) => {
                                     const mesNum = idx + 1;
-                                    const pagar = contasPagarMock
-                                        .filter(c => new Date(c.vencimento).getMonth() + 1 === mesNum)
-                                        .reduce((acc, c) => acc + c.valor, 0);
-                                    const receber = contasReceberMock
-                                        .filter(c => new Date(c.vencimento).getMonth() + 1 === mesNum)
-                                        .reduce((acc, c) => acc + c.valor, 0);
+                                    const pagar = contasPagar
+                                        .filter(c => {
+                                            const d = new Date(c.vencimento);
+                                            return d.getMonth() + 1 === mesNum && d.getFullYear() === anoSelecionado;
+                                        })
+                                        .reduce((acc, c) => acc + Number(c.valor), 0);
+                                    const receber = contasReceber
+                                        .filter(c => {
+                                            const d = new Date(c.vencimento);
+                                            return d.getMonth() + 1 === mesNum && d.getFullYear() === anoSelecionado;
+                                        })
+                                        .reduce((acc, c) => acc + Number(c.valor), 0);
                                     const saldo = receber - pagar;
 
                                     return (
@@ -221,7 +293,7 @@ export default function RelatoriosPage() {
                                                 {formatCurrency(saldo)}
                                             </td>
                                             <td className="px-4 py-3 text-right text-slate-600">
-                                                {formatCurrency(dashboardData.evolucaoSaldo[idx]?.saldo || 0)}
+                                                {formatCurrency(saldoAcumulado[idx] || 0)}
                                             </td>
                                         </tr>
                                     );
@@ -231,13 +303,13 @@ export default function RelatoriosPage() {
                                 <tr className="border-t-2 border-slate-200 bg-slate-50">
                                     <td className="px-4 py-3 font-bold text-slate-700">TOTAL</td>
                                     <td className="px-4 py-3 text-right font-bold text-rose-600">
-                                        {formatCurrency(contasPagarMock.reduce((acc, c) => acc + c.valor, 0))}
+                                        {formatCurrency(contasPagar.reduce((acc, c) => acc + Number(c.valor), 0))}
                                     </td>
                                     <td className="px-4 py-3 text-right font-bold text-emerald-600">
-                                        {formatCurrency(contasReceberMock.reduce((acc, c) => acc + c.valor, 0))}
+                                        {formatCurrency(contasReceber.reduce((acc, c) => acc + Number(c.valor), 0))}
                                     </td>
-                                    <td className={`px-4 py-3 text-right font-bold ${dashboardData.saldoAtual >= 0 ? 'text-blue-600' : 'text-amber-600'}`}>
-                                        {formatCurrency(dashboardData.saldoAtual)}
+                                    <td className={`px-4 py-3 text-right font-bold ${saldoAtual >= 0 ? 'text-blue-600' : 'text-amber-600'}`}>
+                                        {formatCurrency(saldoAtual)}
                                     </td>
                                     <td className="px-4 py-3"></td>
                                 </tr>

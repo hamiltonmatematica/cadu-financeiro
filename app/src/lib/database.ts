@@ -242,12 +242,20 @@ export async function getDashboardData() {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
 
-    const totalPagar = contasPagar
-        .filter(c => !c.pago)
+    // Total a Pagar (todas as contas, pagas ou não)
+    const totalPagar = contasPagar.reduce((acc, c) => acc + Number(c.valor), 0);
+
+    // Total Pago (apenas contas já pagas)
+    const totalPago = contasPagar
+        .filter(c => c.pago)
         .reduce((acc, c) => acc + Number(c.valor), 0);
 
-    const totalReceber = contasReceber
-        .filter(c => !c.recebido)
+    // Total a Receber (todas as contas, recebidas ou não)
+    const totalReceber = contasReceber.reduce((acc, c) => acc + Number(c.valor), 0);
+
+    // Total Recebido (apenas contas já recebidas)
+    const totalRecebido = contasReceber
+        .filter(c => c.recebido)
         .reduce((acc, c) => acc + Number(c.valor), 0);
 
     const contasVencidas = contasPagar.filter(c => {
@@ -256,7 +264,7 @@ export async function getDashboardData() {
         return venc < hoje;
     }).length;
 
-    const saldoAtual = totalReceber - totalPagar;
+    const saldoAtual = totalRecebido - totalPago;
 
     // Gastos por categoria
     const gastosPorCategoriaMap = new Map<string, number>();
@@ -295,7 +303,9 @@ export async function getDashboardData() {
 
     return {
         totalPagar,
+        totalPago,
         totalReceber,
+        totalRecebido,
         saldoAtual,
         contasVencidas,
         gastosPorCategoria,

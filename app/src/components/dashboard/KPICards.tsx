@@ -1,52 +1,48 @@
 'use client';
 
-import { ArrowDownCircle, ArrowUpCircle, Wallet, AlertTriangle, TrendingUp, TrendingDown } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, CheckCircle, DollarSign } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 
 interface KPICardsProps {
     totalPagar: number;
+    totalPago: number;
     totalReceber: number;
-    saldoAtual: number;
-    contasVencidas: number;
+    totalRecebido: number;
 }
 
-export default function KPICards({ totalPagar, totalReceber, saldoAtual, contasVencidas }: KPICardsProps) {
+export default function KPICards({ totalPagar, totalPago, totalReceber, totalRecebido }: KPICardsProps) {
     const cards = [
         {
             title: 'Total a Pagar',
             value: totalPagar,
             icon: ArrowDownCircle,
-            gradient: 'from-red-500 to-rose-600',
-            bgLight: 'bg-red-50',
-            textColor: 'text-red-600',
-            trend: totalPagar > 0 ? <TrendingUp className="h-4 w-4" /> : null,
+            gradient: 'from-rose-500 to-red-600',
+            bgLight: 'bg-rose-50',
+            textColor: 'text-rose-600',
+        },
+        {
+            title: 'Total Pago',
+            value: totalPago,
+            icon: CheckCircle,
+            gradient: 'from-emerald-500 to-green-600',
+            bgLight: 'bg-emerald-50',
+            textColor: 'text-emerald-600',
         },
         {
             title: 'Total a Receber',
             value: totalReceber,
             icon: ArrowUpCircle,
-            gradient: 'from-emerald-500 to-green-600',
-            bgLight: 'bg-emerald-50',
-            textColor: 'text-emerald-600',
-            trend: totalReceber > 0 ? <TrendingUp className="h-4 w-4" /> : null,
+            gradient: 'from-cyan-500 to-blue-600',
+            bgLight: 'bg-cyan-50',
+            textColor: 'text-cyan-600',
         },
         {
-            title: 'Saldo Atual',
-            value: saldoAtual,
-            icon: Wallet,
-            gradient: saldoAtual >= 0 ? 'from-blue-500 to-indigo-600' : 'from-orange-500 to-red-600',
-            bgLight: saldoAtual >= 0 ? 'bg-blue-50' : 'bg-orange-50',
-            textColor: saldoAtual >= 0 ? 'text-blue-600' : 'text-orange-600',
-            trend: saldoAtual >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />,
-        },
-        {
-            title: 'Contas Vencidas',
-            value: contasVencidas,
-            icon: AlertTriangle,
-            gradient: contasVencidas > 0 ? 'from-amber-500 to-orange-600' : 'from-slate-400 to-slate-500',
-            bgLight: contasVencidas > 0 ? 'bg-amber-50' : 'bg-slate-50',
-            textColor: contasVencidas > 0 ? 'text-amber-600' : 'text-slate-600',
-            isCount: true,
+            title: 'Total Recebido',
+            value: totalRecebido,
+            icon: DollarSign,
+            gradient: 'from-violet-500 to-purple-600',
+            bgLight: 'bg-violet-50',
+            textColor: 'text-violet-600',
         },
     ];
 
@@ -67,17 +63,12 @@ export default function KPICards({ totalPagar, totalReceber, saldoAtual, contasV
                                 <div className={`rounded-xl ${card.bgLight} p-3`}>
                                     <Icon className={`h-6 w-6 ${card.textColor}`} />
                                 </div>
-                                {card.trend && (
-                                    <div className={`flex items-center gap-1 rounded-full ${card.bgLight} px-2 py-1 text-xs font-medium ${card.textColor}`}>
-                                        {card.trend}
-                                    </div>
-                                )}
                             </div>
 
                             <div className="mt-4">
                                 <p className="text-sm font-medium text-slate-500">{card.title}</p>
                                 <p className={`mt-1 text-2xl font-bold ${card.textColor}`}>
-                                    {card.isCount ? card.value : formatCurrency(card.value)}
+                                    {formatCurrency(card.value)}
                                 </p>
                             </div>
                         </div>

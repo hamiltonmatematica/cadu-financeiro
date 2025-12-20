@@ -13,6 +13,8 @@ import { formatCurrency, formatDate } from '@/lib/utils';
 import { DashboardData, ContaPagar, ContaReceber } from '@/types';
 
 interface ExtendedDashboardData extends DashboardData {
+  totalPago: number;
+  totalRecebido: number;
   contasPagar: ContaPagar[];
   contasReceber: ContaReceber[];
 }
@@ -64,9 +66,9 @@ export default function Dashboard() {
         {/* KPI Cards */}
         <KPICards
           totalPagar={dashboardData.totalPagar}
+          totalPago={dashboardData.totalPago}
           totalReceber={dashboardData.totalReceber}
-          saldoAtual={dashboardData.saldoAtual}
-          contasVencidas={dashboardData.contasVencidas}
+          totalRecebido={dashboardData.totalRecebido}
         />
 
         {/* Quick Actions */}

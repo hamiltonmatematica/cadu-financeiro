@@ -3,6 +3,8 @@
 import { Bell, User } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { getContasPagar } from '@/lib/database';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/contexts/AuthContext';
 import { ContaPagar } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
 
@@ -12,8 +14,37 @@ interface HeaderProps {
 }
 
 export default function Header({ title, subtitle }: HeaderProps) {
+    const { user } = useAuth();
     const [showNotifications, setShowNotifications] = useState(false);
     const [contasHoje, setContasHoje] = useState<ContaPagar[]>([]);
+    const [userName, setUserName] = useState<string>('');
+
+    // Carregar nome do usuário
+    useEffect(() => {
+        const loadUserProfile = async () => {
+            if (!user) return;
+
+            const { data } = await supabase
+                .from('profiles')
+                .select('nome')
+                .eq('id', user.id)
+                .single();
+
+            if (data?.nome) {
+                setUserName(data.nome);
+            }
+        };
+
+        loadUserProfile();
+
+        // Escutar atualizações do perfil
+        const handleProfileUpdate = () => {
+            loadUserProfile();
+        };
+
+        window.addEventListener('profile-updated', handleProfileUpdate);
+        return () => window.removeEventListener('profile-updated', handleProfileUpdate);
+    }, [user]);
 
     useEffect(() => {
         const carregarContasHoje = async () => {
@@ -58,6 +89,8 @@ export default function Header({ title, subtitle }: HeaderProps) {
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, [showNotifications]);
+
+    const displayName = userName || user?.email?.split('@')[0] || 'Usuário';
 
     return (
         <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-slate-200 bg-white/80 px-8 backdrop-blur-sm">
@@ -144,7 +177,7 @@ export default function Header({ title, subtitle }: HeaderProps) {
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500">
                         <User className="h-4 w-4 text-white" />
                     </div>
-                    <span className="hidden text-sm font-medium text-slate-700 md:block">Perfil</span>
+                    <span className="hidden text-sm font-medium text-slate-700 md:block">{displayName}</span>
                 </button>
             </div>
         </header>

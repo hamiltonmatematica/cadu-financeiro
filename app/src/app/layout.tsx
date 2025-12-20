@@ -61,12 +61,14 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen">
       <Sidebar />
-      <main className="ml-64 flex-1 bg-slate-50">
+      <main className="flex-1 bg-slate-50 transition-all duration-300" style={{ marginLeft: 'var(--sidebar-width, 256px)' }}>
         {children}
       </main>
     </div>
   );
 }
+
+import { SidebarProvider } from "@/contexts/SidebarContext";
 
 export default function RootLayout({
   children,
@@ -77,9 +79,11 @@ export default function RootLayout({
     <html lang="pt-BR">
       <body className={`${inter.variable} antialiased`}>
         <AuthProvider>
-          <AuthGuard>
-            {children}
-          </AuthGuard>
+          <SidebarProvider>
+            <AuthGuard>
+              {children}
+            </AuthGuard>
+          </SidebarProvider>
         </AuthProvider>
       </body>
     </html>

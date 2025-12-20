@@ -166,60 +166,6 @@ export default function Sidebar() {
                 </ul>
             </nav>
 
-            {/* Alertas Section */}
-            {!isCollapsed && totalAlertas > 0 && (
-                <div className="mt-6 px-4">
-                    <h3 className="mb-3 px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                        Alertas ({totalAlertas})
-                    </h3>
-                    <div className="space-y-2 max-h-48 overflow-y-auto">
-                        {alertas.urgentes.map((conta) => (
-                            <Link
-                                key={conta.id}
-                                href="/contas-pagar"
-                                className="flex items-start gap-2 rounded-lg bg-red-500/10 border border-red-500/20 p-3 text-xs transition-all hover:bg-red-500/20"
-                            >
-                                <AlertTriangle className="h-4 w-4 flex-shrink-0 text-red-400 mt-0.5" />
-                                <div className="flex-1 min-w-0">
-                                    <p className="font-medium text-red-400 truncate">
-                                        {conta.descricao}
-                                    </p>
-                                    <p className="text-red-300/70 mt-0.5">
-                                        Vence hoje!
-                                    </p>
-                                </div>
-                            </Link>
-                        ))}
-
-                        {alertas.avisos.map((conta) => {
-                            const hoje = new Date();
-                            hoje.setHours(0, 0, 0, 0);
-                            const vencimento = new Date(conta.vencimento);
-                            vencimento.setHours(0, 0, 0, 0);
-                            const diasRestantes = Math.ceil((vencimento.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
-
-                            return (
-                                <Link
-                                    key={conta.id}
-                                    href="/contas-pagar"
-                                    className="flex items-start gap-2 rounded-lg bg-amber-500/10 border border-amber-500/20 p-3 text-xs transition-all hover:bg-amber-500/20"
-                                >
-                                    <AlertCircle className="h-4 w-4 flex-shrink-0 text-amber-400 mt-0.5" />
-                                    <div className="flex-1 min-w-0">
-                                        <p className="font-medium text-amber-400 truncate">
-                                            {conta.descricao}
-                                        </p>
-                                        <p className="text-amber-300/70 mt-0.5">
-                                            Vence em {diasRestantes} {diasRestantes === 1 ? 'dia' : 'dias'}
-                                        </p>
-                                    </div>
-                                </Link>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-
             {/* User & Logout */}
             <div className={`absolute bottom-6 left-0 right-0 px-4 space-y-3 ${isCollapsed ? 'items-center' : ''}`}>
                 {!isCollapsed && (

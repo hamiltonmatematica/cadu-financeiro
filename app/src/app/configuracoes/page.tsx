@@ -12,6 +12,7 @@ import {
     createFormaPagamento,
     deleteFormaPagamento,
 } from '@/lib/database';
+import { supabase } from '@/lib/supabase';
 import { Categoria, FormaPagamento } from '@/types';
 import {
     Plus,
@@ -21,13 +22,18 @@ import {
     Loader2,
     Save,
     X,
-    Palette,
+    User,
+    Mail,
 } from 'lucide-react';
 
 export default function ConfiguracoesPage() {
     const { user } = useAuth();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+
+    // Perfil
+    const [nome, setNome] = useState('');
+    const [email, setEmail] = useState('');
 
     // Categorias
     const [categoriasPagar, setCategoriasPagar] = useState<Categoria[]>([]);
@@ -58,6 +64,19 @@ export default function ConfiguracoesPage() {
             setCategoriasPagar(catPagar);
             setCategoriasReceber(catReceber);
             setFormasPagamento(formas);
+
+            // Carregar perfil
+            if (user) {
+                setEmail(user.email || '');
+                const { data } = await supabase
+                    .from('profiles')
+                    .select('nome')
+                    .eq('id', user.id)
+                    .single();
+                if (data) {
+                    setNome(data.nome || '');
+                }
+            }
         } catch (error) {
             console.error('Erro ao carregar dados:', error);
             setErrorMessage('Erro ao carregar dados');
@@ -74,6 +93,29 @@ export default function ConfiguracoesPage() {
     const showError = (message: string) => {
         setErrorMessage(message);
         setTimeout(() => setErrorMessage(''), 3000);
+    };
+
+    // Handler para atualizar perfil
+    const handleUpdateProfile = async () => {
+        if (!user) return;
+        try {
+            setSaving(true);
+            const { error } = await supabase
+                .from('profiles')
+                .update({ nome: nome.trim() || null })
+                .eq('id', user.id);
+
+            if (error) throw error;
+            showSuccess('Perfil atualizado com sucesso!');
+
+            // Forçar recarregamento da sidebar
+            window.dispatchEvent(new Event('profile-updated'));
+        } catch (error) {
+            console.error('Erro ao atualizar perfil:', error);
+            showError('Erro ao atualizar perfil');
+        } finally {
+            setSaving(false);
+        }
     };
 
     // Handlers para Categorias
@@ -182,7 +224,7 @@ export default function ConfiguracoesPage() {
         <div className="min-h-screen">
             <Header
                 title="Configurações"
-                subtitle="Personalize suas categorias e formas de pagamento"
+                subtitle="Personalize seu perfil, categorias e formas de pagamento"
             />
 
             <div className="p-8 max-w-4xl mx-auto space-y-8">
@@ -199,6 +241,62 @@ export default function ConfiguracoesPage() {
                         {errorMessage}
                     </div>
                 )}
+
+                {/* Seção de Perfil */}
+                <div className="bg-white rounded-2xl shadow-lg p-6">
+                    <div className="flex items-center gap-3 mb-6">
+                        <div className="p-2 rounded-lg bg-purple-100">
+                            <User className="h-5 w-5 text-purple-600" />
+                        </div>
+                        <h2 className="text-lg font-semibold text-slate-800">Meu Perfil</h2>
+                    </div>
+
+                    <div className="space-y-4">
+                        {/* Email (readonly) */}
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">
+                                Email
+                            </label>
+                            <div className="flex items-center gap-3 bg-slate-50 rounded-lg px-4 py-3">
+                                <Mail className="h-5 w-5 text-slate-400" />
+                                <span className="text-slate-600">{email}</span>
+                                <span className="ml-auto text-xs text-slate-400">Não editável</span>
+                            </div>
+                        </div>
+
+                        {/* Nome */}
+                        <div>
+                            <label htmlFor="nome" className="block text-sm font-medium text-slate-700 mb-2">
+                                Nome
+                            </label>
+                            <div className="flex gap-2">
+                                <input
+                                    id="nome"
+                                    type="text"
+                                    placeholder="Digite seu nome..."
+                                    value={nome}
+                                    onChange={(e) => setNome(e.target.value)}
+                                    className="flex-1 rounded-lg border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                                />
+                                <button
+                                    onClick={handleUpdateProfile}
+                                    disabled={saving}
+                                    className="flex items-center gap-2 rounded-lg bg-emerald-500 px-6 py-3 text-white font-medium hover:bg-emerald-600 disabled:opacity-50 transition-colors"
+                                >
+                                    {saving ? (
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                    ) : (
+                                        <Save className="h-4 w-4" />
+                                    )}
+                                    Salvar
+                                </button>
+                            </div>
+                            <p className="mt-2 text-xs text-slate-500">
+                                Este nome será exibido na sidebar e em outras partes do sistema
+                            </p>
+                        </div>
+                    </div>
+                </div>
 
                 {/* Categorias a Pagar */}
                 <div className="bg-white rounded-2xl shadow-lg p-6">
